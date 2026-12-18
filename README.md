@@ -12,8 +12,9 @@ Search (All Cards) is a read-only Slay the Spire 2 mod. It adds a magnifier butt
 - Uses the game's own card library, search, filters, sorting, and card detail screen.
 - Makes locked and undiscovered cards visible only in the search screen opened by the mod. The normal Compendium keeps its usual unlock and discovery rules.
 - Reads the live card database, so the mod has no bundled card list, `.pck`, or custom scene.
-- Adds an all-pools button in search mode. Selecting it clears the pool selection so every pool can appear in the browse view.
+- Shows every pool in the browse view when no pool filter is selected.
 - Ignores pool selections while search text is present. This lets a query find cards from modded pools that the built-in pool buttons do not represent. Type, rarity, cost, and multiplayer filters still apply.
+- Puts cards whose titles match the search before cards that match only in rules text.
 
 Cards that the game excludes from the card library, such as some non-deck cards, can still be hidden.
 
@@ -63,8 +64,7 @@ The manifest declares `min_game_version` as `0.115.0` and `affects_gameplay` as 
 - `src/ModEntry.cs` applies the Harmony patches independently.
 - `src/TopBarPatch.cs` hooks run top bar initialization.
 - `src/SearchButton.cs` adds the magnifier and opens the card library.
-- `src/AllPoolFilter.cs` adds the all-pools filter button used in search mode.
-- `src/LibraryPatches.cs` changes visibility, filtering, and card detail behavior only while search mode is active.
+- `src/LibraryPatches.cs` changes visibility, filtering, result ordering, and card detail behavior only while search mode is active.
 - `src/SearchCards.json` is the mod manifest.
 - `scripts/build-workshop.sh` builds and stages files for Steam Workshop upload.
 - `workshop/` contains the Steam Workshop metadata and preview images. Generated content is ignored.

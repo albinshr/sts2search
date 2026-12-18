@@ -5,7 +5,8 @@ Search (All Cards) adds a magnifier button to the in-run top bar. Click it to op
 [*] Search by card name or rules text without leaving the run
 [*] Show locked and undiscovered cards in this search screen only
 [*] Include eligible cards loaded by other mods
-[*] Browse every pool with the all-pools button
+[*] Browse every pool when no pool filter is selected
+[*] See title matches before rules-text matches
 [*] Use type, rarity, cost, and multiplayer filters
 [*] Read-only; does not affect gameplay
 [/list]

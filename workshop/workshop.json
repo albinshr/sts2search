@@ -2,7 +2,7 @@
   "title": "Search (All Cards)",
   "description": null,
   "visibility": "private",
-  "changeNote": "Initial upload",
+  "changeNote": "Initial release",
   "tags": ["QoL"],
   "dependencies": [],
   "contentDescriptors": []
