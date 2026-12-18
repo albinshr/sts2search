@@ -4,7 +4,23 @@
 
 Search (All Cards) is a read-only Slay the Spire 2 mod. It adds a magnifier button to the in-run top bar and opens the game's card library in a search-focused mode. Cards loaded by other mods are included when the game exposes them to the library.
 
-![Card library opened by the mod](docs/images/card-library.png)
+<p align="center">
+  <img src="workshop/previews/1-click-the-magnifier.png" alt="Slay the Spire 2 combat screen highlighting the magnifier button added by the mod" width="880">
+</p>
+
+## Download
+
+- [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3858103341)
+- [Nexus Mods](https://www.nexusmods.com/slaythespire2/mods/1711)
+
+Steam Workshop is the simplest install: subscribe on the Workshop page.
+
+For Nexus Mods, use Vortex or install manually. Manual install: extract the zip, then copy its `mods` folder into the Slay the Spire 2 game folder.
+
+- Windows/Linux: `steamapps/common/Slay the Spire 2/`
+- macOS: `steamapps/common/Slay the Spire 2/SlayTheSpire2.app/Contents/MacOS/`
+
+The result should be `mods/SearchCards/SearchCards.dll` and `mods/SearchCards/SearchCards.json`. After either install, launch the game and enable the mod in the game's mod menu if needed. Players do not need the .NET SDK.
 
 ## What it does
 
@@ -18,11 +34,30 @@ Search (All Cards) is a read-only Slay the Spire 2 mod. It adds a magnifier butt
 
 Cards that the game excludes from the card library, such as some non-deck cards, can still be hidden.
 
-![Magnifier button in the in-run top bar](docs/images/top-bar-search-button.png)
+## Screenshots
+
+<p align="center">
+  <img src="workshop/previews/2-search-by-name-or-rules-text.png" alt="Card library search results for the query star" width="880">
+</p>
+
+<p align="center">
+  <img src="workshop/previews/3-every-card-even-locked-ones.png" alt="Full card library showing 675 cards, including locked cards" width="880">
+</p>
+
+<p align="center">
+  <img src="workshop/previews/4-filter-by-pool-type-rarity-cost.png" alt="Card library filtered by pool with type, rarity, and cost filters visible" width="880">
+</p>
 
 ## Requirements
 
+Players need:
+
 - Slay the Spire 2 v0.115.0 or newer
+
+The mod has no other dependencies.
+
+Building from source also needs:
+
 - .NET 9 SDK
 - A local copy of the game assemblies
 
