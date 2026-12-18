@@ -1,19 +1,20 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using System.Threading.Tasks;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.UI;
 using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
-using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardLibrary;
+using MegaCrit.Sts2.addons.mega_text;
 
 namespace SearchCards;
 
@@ -43,7 +44,7 @@ internal static class CardLibraryClosedPatch
         try
         {
             SearchMode.Active = false;
-            SearchMode.Query = string.Empty;
+            UpdateFilterPatch.CancelPendingDisplay();
         }
         catch (Exception ex)
         {
@@ -74,6 +75,8 @@ internal static class CardVisibilityPatch
 [HarmonyPatch(typeof(NCardLibrary), "UpdateFilter")]
 internal static class UpdateFilterPatch
 {
+    private static int RankedDisplayGeneration;
+
     private static bool Prefix(NCardLibrary __instance, bool isTextInput)
     {
         if (!SearchMode.Active)
@@ -158,8 +161,7 @@ internal static class UpdateFilterPatch
             multiplayerCardFilter = (CardModel c) => c.MultiplayerConstraint != CardMultiplayerConstraint.MultiplayerOnly;
         }
 
-        string query = searchBar.Text.ToLowerInvariant();
-        SearchMode.Query = query;
+        string query = NSearchBar.Normalize(searchBar.Text);
         bool hasSearchText = !string.IsNullOrWhiteSpace(searchBar.Text);
         Func<CardModel, bool> filter = (CardModel card) =>
             activeCostFilter.Any((Func<CardModel, bool> f) => f(card)) &&
@@ -170,11 +172,18 @@ internal static class UpdateFilterPatch
             multiplayerCardFilter(card);
         Traverse.Create(library).Field("_filter").SetValue(filter);
 
-        Traverse traverse = Traverse.Create(library);
-        Task task = isTextInput
-            ? traverse.Method("DisplayCardsAfterShortDelay").GetValue<Task>()
-            : traverse.Method("DisplayCards").GetValue<Task>();
-        TaskHelper.RunSafely(task);
+        NCardLibraryGrid grid = Field<NCardLibraryGrid>(library, "_grid");
+        List<SortingOrders> sortingPriority = Field<List<SortingOrders>>(library, "_sortingPriority");
+        if (isTextInput)
+        {
+            int generation = ++RankedDisplayGeneration;
+            TaskHelper.RunSafely(DisplayRankedCardsAfterShortDelay(library, grid, filter, query, sortingPriority, generation));
+        }
+        else
+        {
+            RankedDisplayGeneration++;
+            DisplayRankedCards(library, grid, filter, query, sortingPriority);
+        }
 
         bool TextFilter(CardModel card)
         {
@@ -210,54 +219,108 @@ internal static class UpdateFilterPatch
         }
     }
 
-    private static T Field<T>(NCardLibrary library, string name)
+    internal static void CancelPendingDisplay()
     {
-        return Traverse.Create(library).Field<T>(name).Value;
+        RankedDisplayGeneration++;
     }
-}
 
-[HarmonyPatch(typeof(NCardLibraryGrid), "FilterCards", new Type[] { typeof(Func<CardModel, bool>), typeof(List<SortingOrders>) })]
-internal static class SearchOrderingPatch
-{
-    private static readonly SortingOrders TitleMatchFirst = (SortingOrders)1000;
-    private static readonly Dictionary<string, string> NormalizedTitles = new Dictionary<string, string>();
-    private static readonly PropertyInfo? SortingAlgorithmsProperty = typeof(NCardGrid).GetProperty("SortingAlgorithms", BindingFlags.NonPublic | BindingFlags.Instance);
-
-    private static void Prefix(NCardLibraryGrid __instance, ref List<SortingOrders> sortingPriority)
+    private static async Task DisplayRankedCardsAfterShortDelay(NCardLibrary library, NCardLibraryGrid grid, Func<CardModel, bool> filter, string query, List<SortingOrders> sortingPriority, int generation)
     {
-        if (!SearchMode.Active || string.IsNullOrWhiteSpace(SearchMode.Query))
-        {
-            return;
-        }
-
         try
         {
-            if (SortingAlgorithmsProperty?.GetValue(__instance) is not Dictionary<SortingOrders, Func<CardModel, CardModel, int>> algorithms)
+            if (!grid.IsAnimatingOut)
             {
-                return;
+                _ = TaskHelper.RunSafely(grid.AnimateOut());
             }
-
-            string query = SearchMode.Query;
-            algorithms[TitleMatchFirst] = (CardModel x, CardModel y) => TitleMatches(y, query).CompareTo(TitleMatches(x, query));
-            List<SortingOrders> searchPriority = new List<SortingOrders>(sortingPriority.Count + 1) { TitleMatchFirst };
-            searchPriority.AddRange(sortingPriority);
-            sortingPriority = searchPriority;
+            await Task.Delay(250);
+            if (generation == RankedDisplayGeneration && SearchMode.Active)
+            {
+                DisplayRankedCards(library, grid, filter, query, sortingPriority);
+            }
         }
         catch (Exception ex)
         {
-            Log.Error("[Search] ordering patch failed: " + ex.Message);
+            Log.Error("[Search] delayed display failed: " + ex.Message);
         }
+    }
+
+    private static void DisplayRankedCards(NCardLibrary library, NCardLibraryGrid grid, Func<CardModel, bool> filter, string query, List<SortingOrders> sortingPriority)
+    {
+        List<CardModel> allCards = Traverse.Create(grid).Field<List<CardModel>>("_allCards").Value;
+        List<CardModel> cards = allCards.Where(filter).ToList();
+        cards.Sort((CardModel x, CardModel y) => CompareGameSort(x, y, sortingPriority));
+        if (query.Length > 0)
+        {
+            cards = cards.OrderBy((CardModel card) => TitleMatches(card, query) ? 0 : 1).ToList();
+        }
+        grid.SetCards(cards, PileType.None, new List<SortingOrders> { SortingOrders.Ascending }, Task.CompletedTask);
+        UpdateCardCount(library, cards.Count);
     }
 
     private static bool TitleMatches(CardModel card, string query)
     {
-        string rawTitle = card.Title;
-        if (!NormalizedTitles.TryGetValue(rawTitle, out string? title))
+        return NSearchBar.Normalize(card.Title).Contains(query);
+    }
+
+    private static int CompareGameSort(CardModel x, CardModel y, List<SortingOrders> sortingPriority)
+    {
+        foreach (SortingOrders order in sortingPriority)
         {
-            title = NSearchBar.Normalize(rawTitle);
-            NormalizedTitles[rawTitle] = title;
+            int result = order switch
+            {
+                SortingOrders.RarityAscending => RaritySortValue(x).CompareTo(RaritySortValue(y)),
+                SortingOrders.RarityDescending => -RaritySortValue(x).CompareTo(RaritySortValue(y)),
+                SortingOrders.CostAscending => x.EnergyCost.GetResolved().CompareTo(y.EnergyCost.GetResolved()),
+                SortingOrders.CostDescending => -x.EnergyCost.GetResolved().CompareTo(y.EnergyCost.GetResolved()),
+                SortingOrders.TypeAscending => x.Type.CompareTo(y.Type),
+                SortingOrders.TypeDescending => -x.Type.CompareTo(y.Type),
+                SortingOrders.AlphabetAscending => CompareTitles(x, y),
+                SortingOrders.AlphabetDescending => -CompareTitles(x, y),
+                _ => 0
+            };
+            if (result != 0)
+            {
+                return result;
+            }
         }
-        return title.Contains(query);
+        return x.Id.CompareTo(y.Id);
+    }
+
+    private static int CompareTitles(CardModel x, CardModel y)
+    {
+        return string.Compare(x.Title, y.Title, LocManager.Instance.CultureInfo, CompareOptions.None);
+    }
+
+    private static int RaritySortValue(CardModel card)
+    {
+        if (card.Rarity <= CardRarity.Ancient)
+        {
+            return (int)card.Rarity;
+        }
+        return card.Rarity switch
+        {
+            CardRarity.Status => 6,
+            CardRarity.Curse => 7,
+            CardRarity.Event => 8,
+            CardRarity.Quest => 9,
+            CardRarity.Token => 10,
+            _ => 10
+        };
+    }
+
+    private static void UpdateCardCount(NCardLibrary library, int count)
+    {
+        LocString cardCountLocString = Field<LocString>(library, "_cardCountLocString");
+        MegaRichTextLabel cardCountLabel = Field<MegaRichTextLabel>(library, "_cardCountLabel");
+        MegaRichTextLabel noResultsLabel = Field<MegaRichTextLabel>(library, "_noResultsLabel");
+        cardCountLocString.Add("Amount", count);
+        cardCountLabel.Text = "[center]" + cardCountLocString.GetFormattedText() + "[/center]";
+        noResultsLabel.Visible = count == 0;
+    }
+
+    private static T Field<T>(NCardLibrary library, string name)
+    {
+        return Traverse.Create(library).Field<T>(name).Value;
     }
 }
 
