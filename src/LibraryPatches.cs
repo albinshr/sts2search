@@ -33,26 +33,6 @@ internal static class CardLibraryOpenedPatch
         }
     }
 
-    private static void Postfix(NCardLibrary __instance)
-    {
-        try
-        {
-            if (SearchMode.Active)
-            {
-                AllPoolFilter.Ensure(__instance);
-                AllPoolFilter.SetVisible(__instance, true);
-                AllPoolFilter.Refresh(__instance);
-            }
-            else
-            {
-                AllPoolFilter.SetVisible(__instance, false);
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error("[Search] all-pool open hook failed: " + ex.Message);
-        }
-    }
 }
 
 [HarmonyPatch(typeof(NCardLibrary), "OnSubmenuClosed")]
@@ -309,7 +289,6 @@ internal static class UpdateCardPoolFilterPatch
             {
                 key.Enable();
             }
-            AllPoolFilter.Refresh(__instance);
             AccessTools.Method(typeof(NCardLibrary), "UpdateFilter").Invoke(__instance, new object[] { false });
             return false;
         }
