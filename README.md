@@ -66,4 +66,7 @@ The manifest declares `min_game_version` as `0.115.0` and `affects_gameplay` as 
 - `src/AllPoolFilter.cs` adds the all-pools filter button used in search mode.
 - `src/LibraryPatches.cs` changes visibility, filtering, and card detail behavior only while search mode is active.
 - `src/SearchCards.json` is the mod manifest.
+- `scripts/build-workshop.sh` builds and stages files for Steam Workshop upload.
+- `workshop/` contains the Steam Workshop metadata and preview images. Generated content is ignored.
 - `docs/DESIGN.md` contains the reverse-engineering notes and design constraints.
+- `docs/WORKSHOP.md` contains the maintainer upload steps.

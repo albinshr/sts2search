@@ -1,0 +1,15 @@
+Search (All Cards) adds a magnifier button to the in-run top bar. Click it to open the game's card library in a search-focused mode during a run.
+
+[b]Features[/b]
+[list]
+[*] Search by card name or rules text without leaving the run
+[*] Show locked and undiscovered cards in this search screen only
+[*] Include eligible cards loaded by other mods
+[*] Browse every pool with the all-pools button
+[*] Use type, rarity, cost, and multiplayer filters
+[*] Read-only; does not affect gameplay
+[/list]
+
+The normal Compendium keeps its usual unlock and discovery rules. Cards that the game excludes from the card library, such as some non-deck cards, can still be hidden.
+
+Built for Slay the Spire 2 v0.115.0. Future game updates can break compatibility until the mod is updated.
