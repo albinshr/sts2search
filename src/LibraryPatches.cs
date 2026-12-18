@@ -30,6 +30,27 @@ internal static class CardLibraryOpenedPatch
             Log.Error("[Search] card library open patch failed: " + ex.Message);
         }
     }
+
+    private static void Postfix(NCardLibrary __instance)
+    {
+        try
+        {
+            if (SearchMode.Active)
+            {
+                AllPoolFilter.Ensure(__instance);
+                AllPoolFilter.SetVisible(__instance, true);
+                AllPoolFilter.Refresh(__instance);
+            }
+            else
+            {
+                AllPoolFilter.SetVisible(__instance, false);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("[Search] all-pool open hook failed: " + ex.Message);
+        }
+    }
 }
 
 [HarmonyPatch(typeof(NCardLibrary), "OnSubmenuClosed")]
@@ -94,8 +115,6 @@ internal static class UpdateFilterPatch
         NSearchBar searchBar = Field<NSearchBar>(library, "_searchBar");
         NLibraryStatTickbox viewMultiplayerCards = Field<NLibraryStatTickbox>(library, "_viewMultiplayerCards");
         NLibraryStatTickbox viewUpgrades = Field<NLibraryStatTickbox>(library, "_viewUpgrades");
-        NCardPoolFilter miscPoolFilter = Field<NCardPoolFilter>(library, "_miscPoolFilter");
-        NCardPoolFilter ancientsFilter = Field<NCardPoolFilter>(library, "_ancientsFilter");
         Dictionary<NCardPoolFilter, Func<CardModel, bool>> poolFilters = Field<Dictionary<NCardPoolFilter, Func<CardModel, bool>>>(library, "_poolFilters");
         Dictionary<NCardTypeTickbox, Func<CardModel, bool>> cardTypeFilters = Field<Dictionary<NCardTypeTickbox, Func<CardModel, bool>>>(library, "_cardTypeFilters");
         Dictionary<NCardRarityTickbox, Func<CardModel, bool>> rarityFilters = Field<Dictionary<NCardRarityTickbox, Func<CardModel, bool>>>(library, "_rarityFilters");
@@ -103,24 +122,11 @@ internal static class UpdateFilterPatch
         Dictionary<string, Func<CardModel, bool>> specialSearchbarKeywords = Field<Dictionary<string, Func<CardModel, bool>>>(library, "_specialSearchbarKeywords");
 
         List<Func<CardModel, bool>> activeRarityFilters = new List<Func<CardModel, bool>>();
-        bool noCharacterPoolSelected = true;
-        foreach (KeyValuePair<NCardPoolFilter, Func<CardModel, bool>> characterPoolFilter in poolFilters)
+        foreach (KeyValuePair<NCardRarityTickbox, Func<CardModel, bool>> rarityFilter in rarityFilters)
         {
-            if (characterPoolFilter.Key.IsSelected && characterPoolFilter.Key != miscPoolFilter && characterPoolFilter.Key != ancientsFilter)
+            if (rarityFilter.Key.IsTicked)
             {
-                noCharacterPoolSelected = false;
-                break;
-            }
-        }
-
-        if (!noCharacterPoolSelected)
-        {
-            foreach (KeyValuePair<NCardRarityTickbox, Func<CardModel, bool>> rarityFilter in rarityFilters)
-            {
-                if (rarityFilter.Key.IsTicked)
-                {
-                    activeRarityFilters.Add(rarityFilter.Value);
-                }
+                activeRarityFilters.Add(rarityFilter.Value);
             }
         }
         if (activeRarityFilters.Count == 0)
@@ -174,7 +180,7 @@ internal static class UpdateFilterPatch
             activeCostFilter.Any((Func<CardModel, bool> f) => f(card)) &&
             activeRarityFilters.Any((Func<CardModel, bool> f) => f(card)) &&
             activeCardTypeFilter.Any((Func<CardModel, bool> f) => f(card)) &&
-            (hasSearchText || poolFilter.Any((Func<CardModel, bool> f) => f(card))) &&
+            (hasSearchText || poolFilter.Count == 0 || poolFilter.Any((Func<CardModel, bool> f) => f(card))) &&
             TextFilter(card) &&
             multiplayerCardFilter(card);
         Traverse.Create(library).Field("_filter").SetValue(filter);
@@ -223,6 +229,46 @@ internal static class UpdateFilterPatch
     private static T Field<T>(NCardLibrary library, string name)
     {
         return Traverse.Create(library).Field<T>(name).Value;
+    }
+}
+
+[HarmonyPatch(typeof(NCardLibrary), "UpdateCardPoolFilter")]
+internal static class UpdateCardPoolFilterPatch
+{
+    private static bool Prefix(NCardLibrary __instance, NCardPoolFilter filter)
+    {
+        if (!SearchMode.Active)
+        {
+            return true;
+        }
+
+        try
+        {
+            Dictionary<NCardPoolFilter, Func<CardModel, bool>> poolFilters = Traverse.Create(__instance).Field<Dictionary<NCardPoolFilter, Func<CardModel, bool>>>("_poolFilters").Value;
+            if (filter.IsSelected)
+            {
+                foreach (NCardPoolFilter key in poolFilters.Keys)
+                {
+                    if (key != filter)
+                    {
+                        key.IsSelected = false;
+                    }
+                }
+            }
+            Dictionary<NCardRarityTickbox, Func<CardModel, bool>> rarityFilters = Traverse.Create(__instance).Field<Dictionary<NCardRarityTickbox, Func<CardModel, bool>>>("_rarityFilters").Value;
+            foreach (NCardRarityTickbox key in rarityFilters.Keys)
+            {
+                key.Enable();
+            }
+            AllPoolFilter.Refresh(__instance);
+            AccessTools.Method(typeof(NCardLibrary), "UpdateFilter").Invoke(__instance, new object[] { false });
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("[Search] pool filter patch failed: " + ex.Message);
+            return true;
+        }
     }
 }
 

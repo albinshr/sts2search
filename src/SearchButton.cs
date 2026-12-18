@@ -182,7 +182,13 @@ internal static class SearchButton
             library.Initialize(runState);
             SearchMode.Pending = true;
             capstoneStack.Stack.Push(library);
-            NCapstoneContainer.Instance.Open(capstoneStack);
+            NCapstoneContainer? container = NCapstoneContainer.Instance;
+            if (container == null)
+            {
+                Log.Error("[Search] capstone container missing");
+                return;
+            }
+            container.Open(capstoneStack);
         }
         catch (Exception ex)
         {
