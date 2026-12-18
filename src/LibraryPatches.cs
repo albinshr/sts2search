@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.UI;
+using MegaCrit.Sts2.Core.Helpers;
+using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
+using MegaCrit.Sts2.Core.Nodes.CommonUi;
+using MegaCrit.Sts2.Core.Nodes.Screens.CardLibrary;
+
+namespace SearchCards;
+
+[HarmonyPatch(typeof(NCardLibrary), "OnSubmenuOpened")]
+internal static class CardLibraryOpenedPatch
+{
+    private static void Prefix()
+    {
+        try
+        {
+            SearchMode.Active = SearchMode.Pending;
+            SearchMode.Pending = false;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("[Search] card library open patch failed: " + ex.Message);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NCardLibrary), "OnSubmenuClosed")]
+internal static class CardLibraryClosedPatch
+{
+    private static void Postfix()
+    {
+        try
+        {
+            SearchMode.Active = false;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("[Search] card library close patch failed: " + ex.Message);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NCardLibraryGrid), "GetCardVisibility")]
+internal static class CardVisibilityPatch
+{
+    private static void Postfix(ref ModelVisibility __result)
+    {
+        try
+        {
+            if (SearchMode.Active)
+            {
+                __result = ModelVisibility.Visible;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("[Search] card visibility patch failed: " + ex.Message);
+        }
+    }
+}
+
+[HarmonyPatch(typeof(NCardLibrary), "UpdateFilter")]
+internal static class UpdateFilterPatch
+{
+    private static bool Prefix(NCardLibrary __instance, bool isTextInput)
+    {
+        if (!SearchMode.Active)
+        {
+            return true;
+        }
+
+        try
+        {
+            UpdateSearchFilter(__instance, isTextInput);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("[Search] filter patch failed: " + ex.Message);
+            return true;
+        }
+    }
+
+    private static void UpdateSearchFilter(NCardLibrary library, bool isTextInput)
+    {
+        NSearchBar searchBar = Field<NSearchBar>(library, "_searchBar");
+        NLibraryStatTickbox viewMultiplayerCards = Field<NLibraryStatTickbox>(library, "_viewMultiplayerCards");
+        NLibraryStatTickbox viewUpgrades = Field<NLibraryStatTickbox>(library, "_viewUpgrades");
+        NCardPoolFilter miscPoolFilter = Field<NCardPoolFilter>(library, "_miscPoolFilter");
+        NCardPoolFilter ancientsFilter = Field<NCardPoolFilter>(library, "_ancientsFilter");
+        Dictionary<NCardPoolFilter, Func<CardModel, bool>> poolFilters = Field<Dictionary<NCardPoolFilter, Func<CardModel, bool>>>(library, "_poolFilters");
+        Dictionary<NCardTypeTickbox, Func<CardModel, bool>> cardTypeFilters = Field<Dictionary<NCardTypeTickbox, Func<CardModel, bool>>>(library, "_cardTypeFilters");
+        Dictionary<NCardRarityTickbox, Func<CardModel, bool>> rarityFilters = Field<Dictionary<NCardRarityTickbox, Func<CardModel, bool>>>(library, "_rarityFilters");
+        Dictionary<NCardCostTickbox, Func<CardModel, bool>> costFilters = Field<Dictionary<NCardCostTickbox, Func<CardModel, bool>>>(library, "_costFilters");
+        Dictionary<string, Func<CardModel, bool>> specialSearchbarKeywords = Field<Dictionary<string, Func<CardModel, bool>>>(library, "_specialSearchbarKeywords");
+
+        List<Func<CardModel, bool>> activeRarityFilters = new List<Func<CardModel, bool>>();
+        bool noCharacterPoolSelected = true;
+        foreach (KeyValuePair<NCardPoolFilter, Func<CardModel, bool>> characterPoolFilter in poolFilters)
+        {
+            if (characterPoolFilter.Key.IsSelected && characterPoolFilter.Key != miscPoolFilter && characterPoolFilter.Key != ancientsFilter)
+            {
+                noCharacterPoolSelected = false;
+                break;
+            }
+        }
+
+        if (!noCharacterPoolSelected)
+        {
+            foreach (KeyValuePair<NCardRarityTickbox, Func<CardModel, bool>> rarityFilter in rarityFilters)
+            {
+                if (rarityFilter.Key.IsTicked)
+                {
+                    activeRarityFilters.Add(rarityFilter.Value);
+                }
+            }
+        }
+        if (activeRarityFilters.Count == 0)
+        {
+            activeRarityFilters.Add((CardModel _) => true);
+        }
+
+        List<Func<CardModel, bool>> activeCardTypeFilter = new List<Func<CardModel, bool>>();
+        foreach (KeyValuePair<NCardTypeTickbox, Func<CardModel, bool>> cardTypeFilter in cardTypeFilters)
+        {
+            if (cardTypeFilter.Key.IsTicked)
+            {
+                activeCardTypeFilter.Add(cardTypeFilter.Value);
+            }
+        }
+        if (activeCardTypeFilter.Count == 0)
+        {
+            activeCardTypeFilter.Add((CardModel _) => true);
+        }
+
+        List<Func<CardModel, bool>> poolFilter = new List<Func<CardModel, bool>>();
+        foreach (KeyValuePair<NCardPoolFilter, Func<CardModel, bool>> selectedPoolFilter in poolFilters)
+        {
+            if (selectedPoolFilter.Key.IsSelected)
+            {
+                poolFilter.Add(selectedPoolFilter.Value);
+            }
+        }
+
+        List<Func<CardModel, bool>> activeCostFilter = new List<Func<CardModel, bool>>();
+        foreach (KeyValuePair<NCardCostTickbox, Func<CardModel, bool>> costFilter in costFilters)
+        {
+            if (costFilter.Key.IsTicked)
+            {
+                activeCostFilter.Add(costFilter.Value);
+            }
+        }
+        if (activeCostFilter.Count == 0)
+        {
+            activeCostFilter.Add((CardModel _) => true);
+        }
+
+        Func<CardModel, bool> multiplayerCardFilter = (CardModel c) => true;
+        if (!viewMultiplayerCards.IsTicked)
+        {
+            multiplayerCardFilter = (CardModel c) => c.MultiplayerConstraint != CardMultiplayerConstraint.MultiplayerOnly;
+        }
+
+        bool hasSearchText = !string.IsNullOrWhiteSpace(searchBar.Text);
+        Func<CardModel, bool> filter = (CardModel card) =>
+            activeCostFilter.Any((Func<CardModel, bool> f) => f(card)) &&
+            activeRarityFilters.Any((Func<CardModel, bool> f) => f(card)) &&
+            activeCardTypeFilter.Any((Func<CardModel, bool> f) => f(card)) &&
+            (hasSearchText || poolFilter.Any((Func<CardModel, bool> f) => f(card))) &&
+            TextFilter(card) &&
+            multiplayerCardFilter(card);
+        Traverse.Create(library).Field("_filter").SetValue(filter);
+
+        Traverse traverse = Traverse.Create(library);
+        Task task = isTextInput
+            ? traverse.Method("DisplayCardsAfterShortDelay").GetValue<Task>()
+            : traverse.Method("DisplayCards").GetValue<Task>();
+        TaskHelper.RunSafely(task);
+
+        bool TextFilter(CardModel card)
+        {
+            if (string.IsNullOrWhiteSpace(searchBar.Text))
+            {
+                return true;
+            }
+
+            string title = card.Title;
+            string text;
+            if (viewUpgrades.IsTicked && card.IsUpgradable)
+            {
+                CardModel upgraded = (CardModel)card.MutableClone();
+                upgraded.UpgradeInternal();
+                upgraded.UpdateDynamicVarPreview(CardPreviewMode.Upgrade, null, card.DynamicVars);
+                text = upgraded.GetDescriptionForUpgradePreview().StripBbCode();
+            }
+            else
+            {
+                text = card.GetDescriptionForPile(PileType.None).StripBbCode();
+            }
+
+            string searchableText = NSearchBar.Normalize(string.Join(" ", title, NSearchBar.RemoveHtmlTags(text)));
+            string query = searchBar.Text.ToLowerInvariant();
+            if (specialSearchbarKeywords.TryGetValue(query, out Func<CardModel, bool>? keywordFilter))
+            {
+                if (!keywordFilter(card))
+                {
+                    return searchableText.Contains(query);
+                }
+                return true;
+            }
+            return searchableText.Contains(query);
+        }
+    }
+
+    private static T Field<T>(NCardLibrary library, string name)
+    {
+        return Traverse.Create(library).Field<T>(name).Value;
+    }
+}
+
+[HarmonyPatch(typeof(NCardLibrary), "ShowCardDetail")]
+internal static class ShowCardDetailPatch
+{
+    private static bool Prefix(NCardLibrary __instance, NCardHolder holder)
+    {
+        if (!SearchMode.Active)
+        {
+            return true;
+        }
+
+        try
+        {
+            CardModel? card = holder.CardModel;
+            if (card == null)
+            {
+                return false;
+            }
+
+            NCardLibraryGrid grid = Traverse.Create(__instance).Field<NCardLibraryGrid>("_grid").Value;
+            NLibraryStatTickbox viewUpgrades = Traverse.Create(__instance).Field<NLibraryStatTickbox>("_viewUpgrades").Value;
+            Traverse.Create(__instance).Field("_lastHoveredControl").SetValue(holder);
+            List<CardModel> cards = grid.VisibleCards.ToList();
+            int index = cards.IndexOf(card);
+            if (index >= 0)
+            {
+                NGame.Instance?.GetInspectCardScreen().Open(cards, index, viewUpgrades.IsTicked);
+            }
+            return false;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("[Search] card detail patch failed: " + ex.Message);
+            return true;
+        }
+    }
+}

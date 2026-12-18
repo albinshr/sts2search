@@ -1,0 +1,12 @@
+{
+  "id": "SearchCards",
+  "name": "Search",
+  "author": "Albinshr",
+  "description": "Search every card in the game, including cards from other mods. Click the magnifier on the top bar. Read-only; does not affect gameplay.",
+  "version": "0.1.0",
+  "has_pck": false,
+  "has_dll": true,
+  "min_game_version": "0.115.0",
+  "dependencies": [],
+  "affects_gameplay": false
+}
