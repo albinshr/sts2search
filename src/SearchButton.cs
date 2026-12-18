@@ -5,8 +5,8 @@ using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Nodes;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens;
+using MegaCrit.Sts2.Core.Nodes.Screens.Capstones;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardLibrary;
-using MegaCrit.Sts2.Core.Nodes.Screens.MainMenu;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace SearchCards;
@@ -147,12 +147,18 @@ internal static class SearchButton
 
     private static Texture2D? LoadIcon()
     {
-        Texture2D? icon = ResourceLoader.Load<Texture2D>("res://images/packed/common_ui/cursor_inspect.png");
-        if (icon != null)
+        return LoadTexture("res://images/packed/common_ui/cursor_inspect.png")
+            ?? LoadTexture("res://images/ui/main_menu/submenu_compendium_card_library.png");
+    }
+
+    private static Texture2D? LoadTexture(string path)
+    {
+        return ResourceLoader.Load(path) switch
         {
-            return icon;
-        }
-        return ResourceLoader.Load<Texture2D>("res://images/ui/main_menu/submenu_compendium_card_library.png");
+            Texture2D texture => texture,
+            Image image => ImageTexture.CreateFromImage(image),
+            _ => null
+        };
     }
 
     private static void Open()
@@ -168,12 +174,15 @@ internal static class SearchButton
             }
 
             NCapstoneSubmenuStack capstoneStack = run.GlobalUi.SubmenuStack;
-            NCompendiumSubmenu compendium = (NCompendiumSubmenu)capstoneStack.ShowScreen(CapstoneSubmenuType.Compendium);
-            compendium.Initialize(runState);
+            while (capstoneStack.Stack.Peek() != null)
+            {
+                capstoneStack.Stack.Pop();
+            }
             NCardLibrary library = capstoneStack.Stack.GetSubmenuType<NCardLibrary>();
             library.Initialize(runState);
             SearchMode.Pending = true;
             capstoneStack.Stack.Push(library);
+            NCapstoneContainer.Instance.Open(capstoneStack);
         }
         catch (Exception ex)
         {
