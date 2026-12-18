@@ -119,14 +119,16 @@ Use ZIP format. Do not upload a self-extracting archive.
 
 ## Add images
 
-Upload both screenshots as page media:
+Upload these screenshots as page media, in this order:
 
 ```text
-docs/images/card-library.png
-docs/images/top-bar-search-button.png
+docs/images/nexus-search-results.jpg
+docs/images/nexus-all-cards.jpg
+docs/images/nexus-modded-pool.jpg
+docs/images/nexus-top-bar.jpg
 ```
 
-Use the card library screenshot first. It shows the main feature.
+The search-results image leads because it shows the feature in use. The other images show the full library, modded pools, and the top-bar button.
 
 ## Requirements and permissions
 
