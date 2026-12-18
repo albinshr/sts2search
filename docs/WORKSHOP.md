@@ -13,12 +13,17 @@ The first upload uses `"visibility": "private"`. Keep it private until the build
 
 ## Upload
 
+Quit Slay the Spire 2 before uploading. Steam can stop while preparing Workshop content when the game is running. If you have already tried to upload, fully restart Steam too.
+
 ```sh
-./scripts/build-workshop.sh
-~/tools/sts2-mod-uploader/ModUploader upload -w "$PWD/workshop"
+./scripts/upload-workshop.sh
 ```
 
-The first successful upload creates `workshop/mod_id.txt`. Keep that file. It is the link between this workspace and the Workshop item. Commit it if you want other maintainers or machines to update the same item.
+The script builds the mod, checks that the game is closed, then runs Mega Crit's uploader. Set `MOD_UPLOADER` if the uploader is not installed at `~/tools/sts2-mod-uploader/ModUploader`.
+
+`workshop/mod_id.txt` links this workspace to the Workshop item. The uploader creates it after the first successful upload if it is missing. Keep it, and commit it if other maintainers or machines should update the same item. Do not delete it and retry: doing so creates a duplicate Workshop item.
+
+If the uploader prints `k_EItemUpdateStatusPreparingContent` for more than a minute, stop it, quit the game, fully restart Steam, and run the script again.
 
 The uploader also creates `workshop/uploaded_content.txt`. That file is local review-status state and is intentionally ignored by git.
 
@@ -42,8 +47,7 @@ Important: values in `workshop.json` overwrite the Workshop page on upload. If y
 ## Update the mod
 
 ```sh
-./scripts/build-workshop.sh
-~/tools/sts2-mod-uploader/ModUploader upload -w "$PWD/workshop"
+./scripts/upload-workshop.sh
 ```
 
 Update `changeNote` in `workshop.json` before each upload. The uploader reads `mod_id.txt`, so it updates the existing item instead of creating a new one.
