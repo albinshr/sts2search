@@ -67,6 +67,8 @@ The manifest declares `min_game_version` as `0.115.0` and `affects_gameplay` as 
 - `src/LibraryPatches.cs` changes visibility, filtering, result ordering, and card detail behavior only while search mode is active.
 - `src/SearchCards.json` is the mod manifest.
 - `scripts/build-workshop.sh` builds and stages files for Steam Workshop upload.
+- `scripts/build-nexus.sh` builds the Nexus Mods release archive.
 - `workshop/` contains the Steam Workshop metadata and preview images. Generated content is ignored.
 - `docs/DESIGN.md` contains the reverse-engineering notes and design constraints.
-- `docs/WORKSHOP.md` contains the maintainer upload steps.
+- `docs/WORKSHOP.md` contains the Steam Workshop maintainer steps.
+- `docs/NEXUS.md` contains the Nexus Mods maintainer steps.
