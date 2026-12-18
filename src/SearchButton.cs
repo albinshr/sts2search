@@ -151,7 +151,7 @@ internal static class SearchButton
             ?? LoadTexture("res://images/ui/main_menu/submenu_compendium_card_library.png");
     }
 
-    private static Texture2D? LoadTexture(string path)
+    internal static Texture2D? LoadTexture(string path)
     {
         return ResourceLoader.Load(path) switch
         {

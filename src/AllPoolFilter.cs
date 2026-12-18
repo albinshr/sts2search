@@ -106,13 +106,27 @@ internal static class AllPoolFilter
         {
             return;
         }
-        foreach (Node child in image.GetChildren())
+        Texture2D? xIcon = SearchButton.LoadTexture("res://images/compressed_ui/back_button_x.png");
+        if (image is TextureRect textureRect)
         {
-            if (child is CanvasItem canvasItem)
+            if (xIcon != null)
             {
-                canvasItem.Visible = false;
+                textureRect.Texture = xIcon;
+                return;
             }
         }
+        else
+        {
+            TextureRect? child = FindTextureRect(image);
+            if (child != null && xIcon != null)
+            {
+                HideChildren(image, child);
+                child.Texture = xIcon;
+                child.Visible = true;
+                return;
+            }
+        }
+        HideChildren(image, null);
         Label label = new Label
         {
             Text = "ALL",
@@ -123,5 +137,34 @@ internal static class AllPoolFilter
         label.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         label.AddThemeFontSizeOverride("font_size", 22);
         image.AddChild(label, forceReadableName: false, Node.InternalMode.Disabled);
+    }
+
+    private static TextureRect? FindTextureRect(Node node)
+    {
+        foreach (Node child in node.GetChildren())
+        {
+            if (child is TextureRect textureRect)
+            {
+                return textureRect;
+            }
+            TextureRect? nested = FindTextureRect(child);
+            if (nested != null)
+            {
+                return nested;
+            }
+        }
+        return null;
+    }
+
+    private static void HideChildren(Node node, Node? except)
+    {
+        foreach (Node child in node.GetChildren())
+        {
+            if (child != except && child is CanvasItem canvasItem)
+            {
+                canvasItem.Visible = false;
+            }
+            HideChildren(child, except);
+        }
     }
 }
