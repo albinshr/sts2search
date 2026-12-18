@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -9,6 +10,7 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes;
+using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
 using MegaCrit.Sts2.Core.Nodes.CommonUi;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardLibrary;
@@ -61,6 +63,7 @@ internal static class CardLibraryClosedPatch
         try
         {
             SearchMode.Active = false;
+            SearchMode.Query = string.Empty;
         }
         catch (Exception ex)
         {
@@ -175,6 +178,8 @@ internal static class UpdateFilterPatch
             multiplayerCardFilter = (CardModel c) => c.MultiplayerConstraint != CardMultiplayerConstraint.MultiplayerOnly;
         }
 
+        string query = searchBar.Text.ToLowerInvariant();
+        SearchMode.Query = query;
         bool hasSearchText = !string.IsNullOrWhiteSpace(searchBar.Text);
         Func<CardModel, bool> filter = (CardModel card) =>
             activeCostFilter.Any((Func<CardModel, bool> f) => f(card)) &&
@@ -213,7 +218,6 @@ internal static class UpdateFilterPatch
             }
 
             string searchableText = NSearchBar.Normalize(string.Join(" ", title, NSearchBar.RemoveHtmlTags(text)));
-            string query = searchBar.Text.ToLowerInvariant();
             if (specialSearchbarKeywords.TryGetValue(query, out Func<CardModel, bool>? keywordFilter))
             {
                 if (!keywordFilter(card))
@@ -229,6 +233,51 @@ internal static class UpdateFilterPatch
     private static T Field<T>(NCardLibrary library, string name)
     {
         return Traverse.Create(library).Field<T>(name).Value;
+    }
+}
+
+[HarmonyPatch(typeof(NCardLibraryGrid), "FilterCards", new Type[] { typeof(Func<CardModel, bool>), typeof(List<SortingOrders>) })]
+internal static class SearchOrderingPatch
+{
+    private static readonly SortingOrders TitleMatchFirst = (SortingOrders)1000;
+    private static readonly Dictionary<string, string> NormalizedTitles = new Dictionary<string, string>();
+    private static readonly PropertyInfo? SortingAlgorithmsProperty = typeof(NCardGrid).GetProperty("SortingAlgorithms", BindingFlags.NonPublic | BindingFlags.Instance);
+
+    private static void Prefix(NCardLibraryGrid __instance, ref List<SortingOrders> sortingPriority)
+    {
+        if (!SearchMode.Active || string.IsNullOrWhiteSpace(SearchMode.Query))
+        {
+            return;
+        }
+
+        try
+        {
+            if (SortingAlgorithmsProperty?.GetValue(__instance) is not Dictionary<SortingOrders, Func<CardModel, CardModel, int>> algorithms)
+            {
+                return;
+            }
+
+            string query = SearchMode.Query;
+            algorithms[TitleMatchFirst] = (CardModel x, CardModel y) => TitleMatches(y, query).CompareTo(TitleMatches(x, query));
+            List<SortingOrders> searchPriority = new List<SortingOrders>(sortingPriority.Count + 1) { TitleMatchFirst };
+            searchPriority.AddRange(sortingPriority);
+            sortingPriority = searchPriority;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("[Search] ordering patch failed: " + ex.Message);
+        }
+    }
+
+    private static bool TitleMatches(CardModel card, string query)
+    {
+        string rawTitle = card.Title;
+        if (!NormalizedTitles.TryGetValue(rawTitle, out string? title))
+        {
+            title = NSearchBar.Normalize(rawTitle);
+            NormalizedTitles[rawTitle] = title;
+        }
+        return title.Contains(query);
     }
 }
 

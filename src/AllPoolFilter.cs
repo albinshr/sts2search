@@ -36,6 +36,10 @@ internal static class AllPoolFilter
             }
             NCardPoolFilter clone = (NCardPoolFilter)misc.Duplicate();
             clone.Name = NodeName;
+            foreach (Godot.Collections.Dictionary connection in clone.GetSignalConnectionList(NCardPoolFilter.SignalName.Toggled))
+            {
+                clone.Disconnect(NCardPoolFilter.SignalName.Toggled, (Callable)connection["callable"]);
+            }
             Restyle(clone);
             Node parent = misc.GetParent();
             parent.AddChild(clone, forceReadableName: false, Node.InternalMode.Disabled);
@@ -106,24 +110,28 @@ internal static class AllPoolFilter
         {
             return;
         }
-        Texture2D? xIcon = SearchButton.LoadTexture("res://images/compressed_ui/back_button_x.png");
         if (image is TextureRect textureRect)
         {
-            if (xIcon != null)
+            Texture2D? icon = LoadSizedIcon(textureRect.Texture?.GetSize());
+            if (icon != null)
             {
-                textureRect.Texture = xIcon;
+                textureRect.Texture = icon;
                 return;
             }
         }
         else
         {
             TextureRect? child = FindTextureRect(image);
-            if (child != null && xIcon != null)
+            if (child != null)
             {
-                HideChildren(image, child);
-                child.Texture = xIcon;
-                child.Visible = true;
-                return;
+                Texture2D? icon = LoadSizedIcon(child.Texture?.GetSize());
+                if (icon != null)
+                {
+                    HideChildren(image, child);
+                    child.Texture = icon;
+                    child.Visible = true;
+                    return;
+                }
             }
         }
         HideChildren(image, null);
@@ -137,6 +145,39 @@ internal static class AllPoolFilter
         label.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         label.AddThemeFontSizeOverride("font_size", 22);
         image.AddChild(label, forceReadableName: false, Node.InternalMode.Disabled);
+    }
+
+    private static Texture2D? LoadSizedIcon(Vector2? originalSize)
+    {
+        string[] candidates =
+        {
+            "res://images/packed/modifiers/character_cards.png",
+            "res://images/packed/common_ui/top_bar/top_bar_deck.png",
+            "res://images/compressed_ui/back_button_x.png"
+        };
+        foreach (string path in candidates)
+        {
+            Resource? resource = ResourceLoader.Load(path);
+            Image? image = resource switch
+            {
+                Image img => img,
+                Texture2D texture => texture.GetImage(),
+                _ => null
+            };
+            if (image == null)
+            {
+                continue;
+            }
+            Vector2I size = originalSize.HasValue && originalSize.Value.X > 0 && originalSize.Value.Y > 0
+                ? (Vector2I)originalSize.Value
+                : new Vector2I(56, 56);
+            if (image.GetSize() != size)
+            {
+                image.Resize(size.X, size.Y, Image.Interpolation.Lanczos);
+            }
+            return ImageTexture.CreateFromImage(image);
+        }
+        return null;
     }
 
     private static TextureRect? FindTextureRect(Node node)

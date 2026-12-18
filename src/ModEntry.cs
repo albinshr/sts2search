@@ -15,6 +15,7 @@ public static class ModEntry
         typeof(CardLibraryClosedPatch),
         typeof(CardVisibilityPatch),
         typeof(UpdateFilterPatch),
+        typeof(SearchOrderingPatch),
         typeof(UpdateCardPoolFilterPatch),
         typeof(ShowCardDetailPatch)
     };
